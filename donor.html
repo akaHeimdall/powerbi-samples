@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Donor & Giving Analytics — Sample Power BI Dashboard</title>
+</head>
+<body>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --baseline: #c3c2b7;
+    --border: rgba(11,11,11,0.10);
+    --s1: #2a78d6;           /* current-year series */
+    --s2: #eb6834;           /* prior-year series */
+    --good: #006300;
+    --bad: #d03b3b;
+    --chip: #f0efec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19;
+      --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --baseline: #383835; --border: rgba(255,255,255,0.10);
+      --s1: #3987e5; --s2: #d95926;
+      --good: #0ca30c; --bad: #e66767; --chip: #262624;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19;
+    --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --baseline: #383835; --border: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926;
+    --good: #0ca30c; --bad: #e66767; --chip: #262624;
+  }
+  * { margin: 0; box-sizing: border-box; }
+  body {
+    background: var(--page); color: var(--ink);
+    font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 20px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  header { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end;
+           justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em;
+           text-transform: uppercase; color: var(--ink-2); background: var(--chip);
+           border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px;
+           vertical-align: 2px; margin-left: 10px; }
+
+  .slicer { display: flex; border: 1px solid var(--border); border-radius: 8px;
+            background: var(--surface); overflow: hidden; }
+  .slicer button { font: 600 13px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-2);
+            background: none; border: none; padding: 9px 16px; cursor: pointer; }
+  .slicer button + button { border-left: 1px solid var(--border); }
+  .slicer button[aria-pressed="true"] { background: var(--s1); color: #fff; }
+  .slicer button:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
+
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+          padding: 16px 18px; min-width: 0; }
+  .kpi { grid-column: span 12; display: grid; gap: 14px;
+         grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .tile .lbl { font-size: 12px; color: var(--ink-2); }
+  .tile .val { font-size: 27px; font-weight: 600; margin-top: 3px; letter-spacing: -0.01em; }
+  .tile .delta { font-size: 12px; margin-top: 3px; color: var(--ink-2); }
+  .delta .up { color: var(--good); font-weight: 600; }
+  .delta .down { color: var(--bad); font-weight: 600; }
+
+  .span8 { grid-column: span 8; } .span4 { grid-column: span 4; }
+  .span6 { grid-column: span 6; } .span12 { grid-column: span 12; }
+  @media (max-width: 880px) { .span8, .span4, .span6 { grid-column: span 12; } }
+
+  .card h2 { font-size: 13.5px; font-weight: 600; margin-bottom: 2px; }
+  .card .note { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+  .legend .key { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  .tick { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .barlbl { font-size: 11.5px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .catlbl { font-size: 12px; fill: var(--ink-2); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em;
+       color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--grid); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .typechip { display: inline-block; font-size: 11px; font-weight: 600; background: var(--chip);
+              border-radius: 999px; padding: 2px 9px; color: var(--ink-2); }
+  .muted { color: var(--muted); }
+
+  #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface);
+         border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px;
+         font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,0.13); display: none; }
+  #tip .t { font-weight: 600; margin-bottom: 3px; }
+  #tip .r { display: flex; align-items: center; gap: 7px; color: var(--ink-2);
+            font-variant-numeric: tabular-nums; }
+  #tip .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  footer { margin-top: 16px; font-size: 12px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Donor &amp; Giving Analytics<span class="badge">Sample data</span></h1>
+      <div class="sub">Interactive mockup of the Power BI report page · data through June 30, 2026</div>
+    </div>
+    <div class="slicer" role="group" aria-label="Year" id="slicer"></div>
+  </header>
+
+  <div class="grid">
+    <div class="kpi" id="kpis"></div>
+
+    <div class="card span8">
+      <h2>Monthly giving</h2>
+      <div class="note" id="trendNote"></div>
+      <div class="legend" id="trendLegend"></div>
+      <div id="trend"></div>
+    </div>
+
+    <div class="card span4">
+      <h2>Giving by fund</h2>
+      <div class="note" id="fundNote"></div>
+      <div id="funds"></div>
+    </div>
+
+    <div class="card span6">
+      <h2>Giving by channel</h2>
+      <div class="note" id="chanNote"></div>
+      <div id="channels"></div>
+    </div>
+
+    <div class="card span6">
+      <h2>Giving by donor type</h2>
+      <div class="note" id="typeNote"></div>
+      <div id="types"></div>
+    </div>
+
+    <div class="card span12">
+      <h2>Top 10 donors</h2>
+      <div class="note" id="tblNote"></div>
+      <div style="overflow-x:auto"><table id="tbl"></table></div>
+    </div>
+  </div>
+
+  <footer>Synthetic sample data (1,800 donors · ~8,000 gifts, 2023–2026). Built as a design
+  preview of the Power BI deliverable: same layout, measures, and interactions as the report.</footer>
+</div>
+
+<div id="tip"></div>
+
+<script>
+const DATA = {
+ "as_of": "2026-06-30",
+ "years": [
+  2023,
+  2024,
+  2025,
+  2026
+ ],
+ "monthly": [
+  {
+   "year": 2023,
+   "month": 1,
+   "total": 8069.82
+  },
+  {
+   "year": 2023,
+   "month": 2,
+   "total": 19459.22
+  },
+  {
+   "year": 2023,
+   "month": 3,
+   "total": 54434.71
+  },
+  {
+   "year": 2023,
+   "month": 4,
+   "total": 35043.05
+  },
+  {
+   "year": 2023,
+   "month": 5,
+   "total": 26448.4
+  },
+  {
+   "year": 2023,
+   "month": 6,
+   "total": 40859.82
+  },
+  {
+   "year": 2023,
+   "month": 7,
+   "total": 42624.09
+  },
+  {
+   "year": 2023,
+   "month": 8,
+   "total": 73496.39
+  },
+  {
+   "year": 2023,
+   "month": 9,
+   "total": 151738.43
+  },
+  {
+   "year": 2023,
+   "month": 10,
+   "total": 132356.83
+  },
+  {
+   "year": 2023,
+   "month": 11,
+   "total": 173274.61
+  },
+  {
+   "year": 2023,
+   "month": 12,
+   "total": 401376.91
+  },
+  {
+   "year": 2024,
+   "month": 1,
+   "total": 45814.51
+  },
+  {
+   "year": 2024,
+   "month": 2,
+   "total": 75907.88
+  },
+  {
+   "year": 2024,
+   "month": 3,
+   "total": 53084.46
+  },
+  {
+   "year": 2024,
+   "month": 4,
+   "total": 82042.84
+  },
+  {
+   "year": 2024,
+   "month": 5,
+   "total": 94875.13
+  },
+  {
+   "year": 2024,
+   "month": 6,
+   "total": 67893.93
+  },
+  {
+   "year": 2024,
+   "month": 7,
+   "total": 91581.86
+  },
+  {
+   "year": 2024,
+   "month": 8,
+   "total": 91033.9
+  },
+  {
+   "year": 2024,
+   "month": 9,
+   "total": 194824.2
+  },
+  {
+   "year": 2024,
+   "month": 10,
+   "total": 156076.15
+  },
+  {
+   "year": 2024,
+   "month": 11,
+   "total": 323413.08
+  },
+  {
+   "year": 2024,
+   "month": 12,
+   "total": 625704.52
+  },
+  {
+   "year": 2025,
+   "month": 1,
+   "total": 85357.65
+  },
+  {
+   "year": 2025,
+   "month": 2,
+   "total": 73782.19
+  },
+  {
+   "year": 2025,
+   "month": 3,
+   "total": 175454.71
+  },
+  {
+   "year": 2025,
+   "month": 4,
+   "total": 90632.92
+  },
+  {
+   "year": 2025,
+   "month": 5,
+   "total": 113816.95
+  },
+  {
+   "year": 2025,
+   "month": 6,
+   "total": 86742.96
+  },
+  {
+   "year": 2025,
+   "month": 7,
+   "total": 177564.78
+  },
+  {
+   "year": 2025,
+   "month": 8,
+   "total": 233033.43
+  },
+  {
+   "year": 2025,
+   "month": 9,
+   "total": 81338.85
+  },
+  {
+   "year": 2025,
+   "month": 10,
+   "total": 168435.51
+  },
+  {
+   "year": 2025,
+   "month": 11,
+   "total": 231535.26
+  },
+  {
+   "year": 2025,
+   "month": 12,
+   "total": 573099.11
+  },
+  {
+   "year": 2026,
+   "month": 1,
+   "total": 107342.43
+  },
+  {
+   "year": 2026,
+   "month": 2,
+   "total": 125919.37
+  },
+  {
+   "year": 2026,
+   "month": 3,
+   "total": 99773.45
+  },
+  {
+   "year": 2026,
+   "month": 4,
+   "total": 131096.29
+  },
+  {
+   "year": 2026,
+   "month": 5,
+   "total": 133825.71
+  },
+  {
+   "year": 2026,
+   "month": 6,
+   "total": 141707.13
+  }
+ ],
+ "by_fund": {
+  "2023": {
+   "General Fund": 417189.04,
+   "Food Ministry": 225826.3,
+   "Youth Programs": 204627.22,
+   "Building & Facilities": 172995.99,
+   "Global Missions": 138543.73
+  },
+  "2024": {
+   "General Fund": 748911.8,
+   "Youth Programs": 382529.02,
+   "Food Ministry": 273303.59,
+   "Building & Facilities": 255360.78,
+   "Global Missions": 242147.27
+  },
+  "2025": {
+   "General Fund": 972768.45,
+   "Youth Programs": 347351.96,
+   "Building & Facilities": 283530.56,
+   "Food Ministry": 256077.84,
+   "Global Missions": 231065.51
+  },
+  "2026": {
+   "General Fund": 315264.65,
+   "Food Ministry": 148423.16,
+   "Global Missions": 146022.45,
+   "Youth Programs": 95816.77,
+   "Building & Facilities": 34137.35
+  }
+ },
+ "by_type": {
+  "2023": {
+   "Individual": 233057.72,
+   "Church": 138725.11,
+   "Foundation": 529937.73,
+   "Corporate": 257461.72
+  },
+  "2024": {
+   "Individual": 320644.35,
+   "Church": 221946.45,
+   "Foundation": 950466.11,
+   "Corporate": 409195.55
+  },
+  "2025": {
+   "Individual": 343204.24,
+   "Church": 185758.05,
+   "Foundation": 1181643.9,
+   "Corporate": 380188.13
+  },
+  "2026": {
+   "Individual": 125901.17,
+   "Church": 90185.26,
+   "Foundation": 348494.92,
+   "Corporate": 175083.03
+  }
+ },
+ "by_channel": {
+  "2023": {
+   "Check": 364481.34,
+   "Online": 341787.76,
+   "EFT": 207021.79,
+   "Text-to-Give": 153318.21,
+   "Event": 92573.18
+  },
+  "2024": {
+   "Online": 742469.1,
+   "Check": 395191.78,
+   "Text-to-Give": 337704.27,
+   "EFT": 289707.69,
+   "Event": 137179.62
+  },
+  "2025": {
+   "Online": 920304.65,
+   "EFT": 452954.13,
+   "Check": 303574.34,
+   "Text-to-Give": 283175.2,
+   "Event": 130786.0
+  },
+  "2026": {
+   "Online": 274979.3,
+   "Check": 200739.99,
+   "EFT": 183050.71,
+   "Text-to-Give": 65678.07,
+   "Event": 15216.31
+  }
+ },
+ "donor_count": {
+  "2023": 725,
+  "2024": 824,
+  "2025": 806,
+  "2026": 441
+ },
+ "new_donors": {
+  "2023": 725,
+  "2024": 459,
+  "2025": 395,
+  "2026": 221
+ },
+ "retention": {
+  "2024": 0.5034,
+  "2025": 0.4988,
+  "2026": 0.3499
+ },
+ "recurring": {
+  "2023": 86320.46,
+  "2024": 142031.73,
+  "2025": 191503.81,
+  "2026": 81726.88
+ },
+ "donors_ytd": {
+  "2023": [
+   14,
+   39,
+   67,
+   118,
+   152,
+   200,
+   248,
+   302,
+   363,
+   440,
+   545,
+   725
+  ],
+  "2024": [
+   114,
+   149,
+   214,
+   267,
+   323,
+   371,
+   423,
+   479,
+   534,
+   599,
+   694,
+   824
+  ],
+  "2025": [
+   113,
+   157,
+   219,
+   282,
+   338,
+   388,
+   438,
+   493,
+   545,
+   597,
+   677,
+   806
+  ],
+  "2026": [
+   128,
+   180,
+   244,
+   331,
+   387,
+   441,
+   441,
+   441,
+   441,
+   441,
+   441,
+   441
+  ]
+ },
+ "recurring_ytd": {
+  "2023": [
+   767.3,
+   2910.84,
+   5254.06,
+   10630.32,
+   16217.03,
+   23275.71,
+   31509.18,
+   39819.65,
+   49316.44,
+   59815.52,
+   71475.64,
+   86320.46
+  ],
+  "2024": [
+   8978.44,
+   17930.35,
+   27301.25,
+   37161.2,
+   47379.99,
+   58109.98,
+   69439.25,
+   82298.38,
+   95325.01,
+   109439.62,
+   124792.36,
+   142031.73
+  ],
+  "2025": [
+   10532.78,
+   22706.0,
+   37246.51,
+   52017.44,
+   67340.48,
+   82945.69,
+   99375.01,
+   115818.06,
+   133033.92,
+   151502.94,
+   170616.7,
+   191503.81
+  ],
+  "2026": [
+   10986.38,
+   22504.05,
+   35176.92,
+   50089.35,
+   65722.53,
+   81726.88,
+   81726.88,
+   81726.88,
+   81726.88,
+   81726.88,
+   81726.88,
+   81726.88
+  ]
+ },
+ "total": {
+  "2023": 1159182.28,
+  "2024": 1902252.46,
+  "2025": 2090794.32,
+  "2026": 739664.38
+ },
+ "top_donors": {
+  "2023": [
+   {
+    "name": "Okafor Charitable Trust",
+    "type": "Foundation",
+    "city": "Denver, CO",
+    "total": 128883.14,
+    "gifts": 4
+   },
+   {
+    "name": "Nguyen Legacy Fund",
+    "type": "Foundation",
+    "city": "Newark, NJ",
+    "total": 56987.49,
+    "gifts": 2
+   },
+   {
+    "name": "Reyes Legacy Fund",
+    "type": "Foundation",
+    "city": "Atlanta, GA",
+    "total": 51288.39,
+    "gifts": 4
+   },
+   {
+    "name": "Clark Legacy Fund",
+    "type": "Foundation",
+    "city": "Birmingham, AL",
+    "total": 41410.87,
+    "gifts": 4
+   },
+   {
+    "name": "The Osei Foundation",
+    "type": "Foundation",
+    "city": "Atlanta, GA",
+    "total": 38826.39,
+    "gifts": 4
+   },
+   {
+    "name": "The Birmingham Community Foundation",
+    "type": "Foundation",
+    "city": "Birmingham, AL",
+    "total": 35432.66,
+    "gifts": 4
+   },
+   {
+    "name": "The Wright Foundation",
+    "type": "Foundation",
+    "city": "Cleveland, OH",
+    "total": 27595.98,
+    "gifts": 1
+   },
+   {
+    "name": "The Allen Foundation",
+    "type": "Foundation",
+    "city": "Newark, NJ",
+    "total": 25475.4,
+    "gifts": 1
+   },
+   {
+    "name": "Newark Savings Bank",
+    "type": "Corporate",
+    "city": "Newark, NJ",
+    "total": 24606.38,
+    "gifts": 2
+   },
+   {
+    "name": "Moore Charitable Trust",
+    "type": "Foundation",
+    "city": "Nashville, TN",
+    "total": 23557.17,
+    "gifts": 2
+   }
+  ],
+  "2024": [
+   {
+    "name": "The Flores Foundation",
+    "type": "Foundation",
+    "city": "Charlotte, NC",
+    "total": 101523.35,
+    "gifts": 4
+   },
+   {
+    "name": "The Allen Foundation",
+    "type": "Foundation",
+    "city": "Newark, NJ",
+    "total": 74587.95,
+    "gifts": 2
+   },
+   {
+    "name": "The Williams Family Foundation",
+    "type": "Foundation",
+    "city": "Detroit, MI",
+    "total": 70116.39,
+    "gifts": 2
+   },
+   {
+    "name": "The Denver Community Foundation",
+    "type": "Foundation",
+    "city": "Denver, CO",
+    "total": 68047.49,
+    "gifts": 4
+   },
+   {
+    "name": "Jackson Charitable Trust",
+    "type": "Foundation",
+    "city": "Baltimore, MD",
+    "total": 65005.98,
+    "gifts": 2
+   },
+   {
+    "name": "The Okafor Family Foundation",
+    "type": "Foundation",
+    "city": "Atlanta, GA",
+    "total": 45553.69,
+    "gifts": 4
+   },
+   {
+    "name": "Moore Charitable Trust",
+    "type": "Foundation",
+    "city": "Nashville, TN",
+    "total": 43809.07,
+    "gifts": 4
+   },
+   {
+    "name": "The Chambers Foundation",
+    "type": "Foundation",
+    "city": "Denver, CO",
+    "total": 41040.1,
+    "gifts": 4
+   },
+   {
+    "name": "Smith Legacy Fund",
+    "type": "Foundation",
+    "city": "Phoenix, AZ",
+    "total": 39503.42,
+    "gifts": 4
+   },
+   {
+    "name": "The Wright Foundation",
+    "type": "Foundation",
+    "city": "Cleveland, OH",
+    "total": 39304.68,
+    "gifts": 2
+   }
+  ],
+  "2025": [
+   {
+    "name": "Young Legacy Fund",
+    "type": "Foundation",
+    "city": "Charlotte, NC",
+    "total": 120347.08,
+    "gifts": 4
+   },
+   {
+    "name": "The Williams Family Foundation",
+    "type": "Foundation",
+    "city": "Detroit, MI",
+    "total": 114597.99,
+    "gifts": 4
+   },
+   {
+    "name": "The Wright Foundation",
+    "type": "Foundation",
+    "city": "Cleveland, OH",
+    "total": 93391.76,
+    "gifts": 4
+   },
+   {
+    "name": "Nguyen Legacy Fund",
+    "type": "Foundation",
+    "city": "Newark, NJ",
+    "total": 77245.19,
+    "gifts": 2
+   },
+   {
+    "name": "The Denver Community Foundation",
+    "type": "Foundation",
+    "city": "Denver, CO",
+    "total": 64471.06,
+    "gifts": 4
+   },
+   {
+    "name": "Jackson Legacy Fund",
+    "type": "Foundation",
+    "city": "Baltimore, MD",
+    "total": 62615.85,
+    "gifts": 4
+   },
+   {
+    "name": "The Lee Family Foundation",
+    "type": "Foundation",
+    "city": "Atlanta, GA",
+    "total": 54688.26,
+    "gifts": 4
+   },
+   {
+    "name": "The Baker Foundation",
+    "type": "Foundation",
+    "city": "Kansas City, MO",
+    "total": 53666.05,
+    "gifts": 2
+   },
+   {
+    "name": "Seattle Printing Co.",
+    "type": "Corporate",
+    "city": "Seattle, WA",
+    "total": 52696.61,
+    "gifts": 3
+   },
+   {
+    "name": "The Flores Foundation",
+    "type": "Foundation",
+    "city": "Charlotte, NC",
+    "total": 52589.88,
+    "gifts": 2
+   }
+  ],
+  "2026": [
+   {
+    "name": "The Baker Foundation",
+    "type": "Foundation",
+    "city": "Kansas City, MO",
+    "total": 65345.97,
+    "gifts": 2
+   },
+   {
+    "name": "The Allen Foundation",
+    "type": "Foundation",
+    "city": "Newark, NJ",
+    "total": 57637.34,
+    "gifts": 2
+   },
+   {
+    "name": "The Wright Foundation",
+    "type": "Foundation",
+    "city": "Cleveland, OH",
+    "total": 40240.45,
+    "gifts": 2
+   },
+   {
+    "name": "The Flores Foundation",
+    "type": "Foundation",
+    "city": "Charlotte, NC",
+    "total": 30502.15,
+    "gifts": 1
+   },
+   {
+    "name": "Campbell Insurance Agency",
+    "type": "Corporate",
+    "city": "Cleveland, OH",
+    "total": 29749.21,
+    "gifts": 3
+   },
+   {
+    "name": "Seattle Printing Co.",
+    "type": "Corporate",
+    "city": "Seattle, WA",
+    "total": 29065.04,
+    "gifts": 2
+   },
+   {
+    "name": "Charlotte Grocers Cooperative",
+    "type": "Corporate",
+    "city": "Charlotte, NC",
+    "total": 28926.05,
+    "gifts": 3
+   },
+   {
+    "name": "Baker Logistics LLC",
+    "type": "Corporate",
+    "city": "Philadelphia, PA",
+    "total": 28768.73,
+    "gifts": 2
+   },
+   {
+    "name": "The Birmingham Community Foundation",
+    "type": "Foundation",
+    "city": "Birmingham, AL",
+    "total": 20130.31,
+    "gifts": 2
+   },
+   {
+    "name": "Carter Charitable Trust",
+    "type": "Foundation",
+    "city": "Newark, NJ",
+    "total": 17474.81,
+    "gifts": 2
+   }
+  ]
+ }
+};
+
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+let year = 2026;
+
+const fmt$ = v => "$" + Math.round(v).toLocaleString("en-US");
+const fmtK = v => v >= 1e6 ? "$" + (v/1e6).toFixed(1) + "M"
+             : v >= 1e3 ? "$" + Math.round(v/1e3) + "K" : "$" + Math.round(v);
+const pct = v => (v >= 0 ? "+" : "") + (v*100).toFixed(1) + "%";
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function monthly(y) {
+  const arr = Array(12).fill(null);
+  for (const m of DATA.monthly) if (m.year === y) arr[m.month-1] = m.total;
+  return arr;
+}
+// months of the selected year that actually have data (for YTD-fair comparisons)
+function lastMonth(y) { const a = monthly(y); let L = 0; a.forEach((v,i)=>{ if (v!=null) L=i+1; }); return L; }
+function totalThrough(y, L) { return monthly(y).slice(0, L).reduce((s,v)=>s+(v||0), 0); }
+
+const tip = document.getElementById("tip");
+function showTip(html, x, y2) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(x + 14, innerWidth - r.width - 10) + "px";
+  tip.style.top = Math.max(8, y2 - r.height - 12) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+
+/* ---------- KPI tiles ---------- */
+function renderKPIs() {
+  const y = String(year), py = String(year - 1);
+  const L = lastMonth(year);
+  const cur = totalThrough(year, L);
+  const prev = DATA.total[py] != null ? totalThrough(year-1, L) : null;
+  const yoy = prev ? (cur - prev) / prev : null;
+  const donors = DATA.donors_ytd[y][L-1];
+  const donorsPY = DATA.donors_ytd[py] ? DATA.donors_ytd[py][L-1] : null;
+  const ret = DATA.retention[y];
+  const rec = DATA.recurring_ytd[y][L-1];
+  const recPY = DATA.recurring_ytd[py] ? DATA.recurring_ytd[py][L-1] : null;
+  const avg = cur / giftCount(year);
+  const periodNote = L < 12 ? `Jan–${MONTHS[L-1]}` : "full year";
+
+  const delta = (v, vsTxt) => v == null ? `<span class="muted">no prior year</span>` :
+    `<span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "▲" : "▼"} ${pct(v)}</span> ${vsTxt}`;
+
+  document.getElementById("kpis").innerHTML = [
+    { l: `Total giving (${periodNote})`, v: fmt$(cur), d: delta(yoy, `vs same period ${year-1}`) },
+    { l: "Active donors", v: donors.toLocaleString(),
+      d: donorsPY ? delta((donors-donorsPY)/donorsPY, `vs same period ${year-1}`) : `<span class="muted">first tracked year</span>` },
+    { l: "Donor retention", v: ret != null ? (ret*100).toFixed(0) + "%" : "—",
+      d: ret != null ? `of ${year-1} donors gave again` : `<span class="muted">first tracked year</span>` },
+    { l: "Recurring revenue", v: fmt$(rec),
+      d: recPY ? delta((rec-recPY)/recPY, `vs same period ${year-1}`) : `<span class="muted">first tracked year</span>` },
+    { l: "Average gift", v: fmt$(avg), d: `${giftCount(year).toLocaleString()} gifts` },
+  ].map(t => `<div class="card tile"><div class="lbl">${t.l}</div>
+      <div class="val">${t.v}</div><div class="delta">${t.d}</div></div>`).join("");
+}
+function giftCount(y) {
+  return DATA.top_donors[String(y)] ? giftCounts[y] : 0;
+}
+// gift counts aren't in aggregates per-year except via avg; approximate from monthly count file
+const giftCounts = {"2023": 1842, "2024": 2525, "2025": 2574, "2026": 1031};
+
+/* ---------- line chart: monthly giving, current vs prior year ---------- */
+function renderTrend() {
+  const W = 720, H = 300, P = { t: 14, r: 16, b: 28, l: 52 };
+  const cur = monthly(year), prev = year > DATA.years[0] ? monthly(year-1) : null;
+  const max = Math.max(...[...cur, ...(prev||[0])].map(v => v||0)) * 1.12;
+  const x = i => P.l + i * (W - P.l - P.r) / 11;
+  const yv = v => H - P.b - (v / max) * (H - P.t - P.b);
+
+  const ticks = niceTicks(max, 4);
+  let g = ticks.map(t => `<line x1="${P.l}" x2="${W-P.r}" y1="${yv(t)}" y2="${yv(t)}"
+      stroke="var(--grid)" stroke-width="1"/>
+      <text class="tick" x="${P.l-8}" y="${yv(t)+4}" text-anchor="end">${fmtK(t)}</text>`).join("");
+  g += `<line x1="${P.l}" x2="${W-P.r}" y1="${yv(0)}" y2="${yv(0)}" stroke="var(--baseline)"/>`;
+  g += MONTHS.map((m,i) => `<text class="tick" x="${x(i)}" y="${H-8}" text-anchor="middle">${m}</text>`).join("");
+
+  const path = (arr, color) => {
+    const pts = arr.map((v,i) => v == null ? null : [x(i), yv(v)]).filter(Boolean);
+    const d = pts.map((p,i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    const end = pts[pts.length-1];
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2"
+        stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${end[0]}" cy="${end[1]}" r="4.5" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`;
+  };
+  let series = "";
+  if (prev) series += path(prev, "var(--s2)");
+  series += path(cur, "var(--s1)");
+
+  document.getElementById("trend").innerHTML =
+    `<svg id="trendSvg" viewBox="0 0 ${W} ${H}" role="img"
+       aria-label="Monthly giving, ${year}${prev ? " versus " + (year-1) : ""}">
+     ${g}${series}
+     <line id="xhair" y1="${P.t}" y2="${H-P.b}" stroke="var(--baseline)" stroke-width="1" opacity="0"/>
+     <rect x="${P.l}" y="${P.t}" width="${W-P.l-P.r}" height="${H-P.t-P.b}" fill="transparent" id="trendHit"/>
+     </svg>`;
+
+  document.getElementById("trendLegend").innerHTML = prev
+    ? `<span class="key"><span class="swatch" style="background:var(--s1)"></span>${year}</span>
+       <span class="key"><span class="swatch" style="background:var(--s2)"></span>${year-1}</span>`
+    : "";
+  document.getElementById("trendNote").textContent = prev
+    ? `${year} against the same months in ${year-1}` : `${year} — first tracked year`;
+
+  const svg = document.getElementById("trendSvg");
+  const hit = document.getElementById("trendHit");
+  const xh = document.getElementById("xhair");
+  hit.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect();
+    const sx = (e.clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(11, Math.round((sx - P.l) / ((W-P.l-P.r)/11))));
+    xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("opacity", "1");
+    let rows = "";
+    if (cur[i] != null) rows += `<div class="r"><span class="dot" style="background:var(--s1)"></span>${year}: ${fmt$(cur[i])}</div>`;
+    if (prev && prev[i] != null) rows += `<div class="r"><span class="dot" style="background:var(--s2)"></span>${year-1}: ${fmt$(prev[i])}</div>`;
+    showTip(`<div class="t">${MONTHS[i]}</div>${rows || '<div class="r">no data</div>'}`, e.clientX, e.clientY);
+  });
+  hit.addEventListener("mouseleave", () => { xh.setAttribute("opacity", "0"); hideTip(); });
+}
+
+function niceTicks(max, n) {
+  const raw = max / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1,2,2.5,5,10].map(s => s*mag).find(s => s >= raw);
+  const out = []; for (let t = step; t <= max; t += step) out.push(t); return out;
+}
+
+/* ---------- horizontal bar panels ---------- */
+function renderBars(elId, entries, total, noteId, noteTxt) {
+  const rows = Object.entries(entries);
+  const W = 520, rowH = 40, P = { l: 150, r: 84, t: 4 };
+  const H = P.t + rows.length * rowH + 6;
+  const max = Math.max(...rows.map(([,v]) => v));
+  const bw = v => (v / max) * (W - P.l - P.r);
+
+  // rounded right end, square at baseline
+  const bar = (yTop, w) => {
+    const h = 22, r = Math.min(4, w);
+    return `M ${P.l} ${yTop} h ${w-r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h-2*r}
+            a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(w-r)} Z`;
+  };
+  const svg = rows.map(([name, v], i) => {
+    const yT = P.t + i*rowH + (rowH-22)/2;
+    return `<text class="catlbl" x="${P.l-10}" y="${yT+15.5}" text-anchor="end">${name}</text>
+      <path d="${bar(yT, Math.max(bw(v),2))}" fill="var(--s1)" class="hbar"
+        data-name="${name}" data-v="${v}" data-share="${(v/total*100).toFixed(1)}"/>
+      <text class="barlbl" x="${P.l + bw(v) + 8}" y="${yT+15.5}">${fmtK(v)}</text>`;
+  }).join("");
+  document.getElementById(elId).innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${noteTxt}">
+       <line x1="${P.l}" x2="${P.l}" y1="${P.t}" y2="${H-4}" stroke="var(--baseline)"/>${svg}</svg>`;
+  document.getElementById(noteId).textContent = noteTxt;
+
+  document.getElementById(elId).querySelectorAll(".hbar").forEach(p => {
+    p.addEventListener("mousemove", e => showTip(
+      `<div class="t">${p.dataset.name}</div>
+       <div class="r"><span class="dot" style="background:var(--s1)"></span>${fmt$(+p.dataset.v)} · ${p.dataset.share}% of total</div>`,
+      e.clientX, e.clientY));
+    p.addEventListener("mouseleave", hideTip);
+  });
+}
+
+/* ---------- top donors table ---------- */
+function renderTable() {
+  const rows = DATA.top_donors[String(year)];
+  document.getElementById("tblNote").textContent = `Largest cumulative giving in ${year}`;
+  document.getElementById("tbl").innerHTML =
+    `<thead><tr><th>#</th><th>Donor</th><th>Type</th><th>Location</th>
+       <th class="num">Gifts</th><th class="num">Total</th></tr></thead><tbody>` +
+    rows.map((r,i) => `<tr><td class="muted">${i+1}</td><td>${r.name}</td>
+      <td><span class="typechip">${r.type}</span></td><td class="muted">${r.city}</td>
+      <td class="num">${r.gifts}</td><td class="num"><strong>${fmt$(r.total)}</strong></td></tr>`).join("") +
+    `</tbody>`;
+}
+
+/* ---------- slicer + render-all ---------- */
+function renderAll() {
+  const y = String(year), t = DATA.total[y];
+  renderKPIs();
+  renderTrend();
+  renderBars("funds", DATA.by_fund[y], t, "fundNote", `Designated funds, ${year}`);
+  renderBars("channels", DATA.by_channel[y], t, "chanNote", `Giving channels, ${year}`);
+  const types = Object.fromEntries(Object.entries(DATA.by_type[y]).sort((a,b) => b[1]-a[1]));
+  renderBars("types", types, t, "typeNote", `Donor segments, ${year}`);
+  renderTable();
+  document.querySelectorAll("#slicer button").forEach(b =>
+    b.setAttribute("aria-pressed", String(+b.dataset.y === year)));
+}
+document.getElementById("slicer").innerHTML = DATA.years.map(y =>
+  `<button data-y="${y}" aria-pressed="false">${y}</button>`).join("");
+document.getElementById("slicer").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  year = +b.dataset.y; renderAll();
+});
+renderAll();
+</script>
+
+</body>
+</html>

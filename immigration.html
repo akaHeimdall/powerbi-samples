@@ -1,0 +1,1398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Immigration Legal Services Analytics — Sample Power BI Dashboard</title>
+</head>
+<body>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --baseline: #c3c2b7;
+    --border: rgba(11,11,11,0.10);
+    --s1: #2a78d6;           /* current-year series */
+    --s2: #eb6834;           /* prior-year series */
+    --good: #006300;
+    --bad: #d03b3b;
+    --chip: #f0efec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19;
+      --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --baseline: #383835; --border: rgba(255,255,255,0.10);
+      --s1: #3987e5; --s2: #d95926;
+      --good: #0ca30c; --bad: #e66767; --chip: #262624;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19;
+    --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --baseline: #383835; --border: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926;
+    --good: #0ca30c; --bad: #e66767; --chip: #262624;
+  }
+  * { margin: 0; box-sizing: border-box; }
+  body {
+    background: var(--page); color: var(--ink);
+    font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 20px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  header { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end;
+           justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em;
+           text-transform: uppercase; color: var(--ink-2); background: var(--chip);
+           border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px;
+           vertical-align: 2px; margin-left: 10px; }
+
+  .slicer { display: flex; border: 1px solid var(--border); border-radius: 8px;
+            background: var(--surface); overflow: hidden; }
+  .slicer button { font: 600 13px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-2);
+            background: none; border: none; padding: 9px 16px; cursor: pointer; }
+  .slicer button + button { border-left: 1px solid var(--border); }
+  .slicer button[aria-pressed="true"] { background: var(--s1); color: #fff; }
+  .slicer button:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
+
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+          padding: 16px 18px; min-width: 0; }
+  .kpi { grid-column: span 12; display: grid; gap: 14px;
+         grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .tile .lbl { font-size: 12px; color: var(--ink-2); }
+  .tile .val { font-size: 27px; font-weight: 600; margin-top: 3px; letter-spacing: -0.01em; }
+  .tile .delta { font-size: 12px; margin-top: 3px; color: var(--ink-2); }
+  .delta .up { color: var(--good); font-weight: 600; }
+  .delta .down { color: var(--bad); font-weight: 600; }
+
+  .span8 { grid-column: span 8; } .span4 { grid-column: span 4; }
+  .span6 { grid-column: span 6; } .span12 { grid-column: span 12; }
+  @media (max-width: 880px) { .span8, .span4, .span6 { grid-column: span 12; } }
+
+  .card h2 { font-size: 13.5px; font-weight: 600; margin-bottom: 2px; }
+  .card .note { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+  .legend .key { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  .tick { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .barlbl { font-size: 11.5px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .catlbl { font-size: 12px; fill: var(--ink-2); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em;
+       color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--grid); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .typechip { display: inline-block; font-size: 11px; font-weight: 600; background: var(--chip);
+              border-radius: 999px; padding: 2px 9px; color: var(--ink-2); }
+  .muted { color: var(--muted); }
+
+  #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface);
+         border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px;
+         font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,0.13); display: none; }
+  #tip .t { font-weight: 600; margin-bottom: 3px; }
+  #tip .r { display: flex; align-items: center; gap: 7px; color: var(--ink-2);
+            font-variant-numeric: tabular-nums; }
+  #tip .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  footer { margin-top: 16px; font-size: 12px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Immigration Legal Services Analytics<span class="badge">Sample data</span></h1>
+      <div class="sub">Interactive mockup of the Power BI report page · sample data through June 30, 2026</div>
+    </div>
+    <div class="slicer" role="group" aria-label="Year" id="slicer"></div>
+  </header>
+
+  <div class="grid">
+    <div class="kpi" id="kpis"></div>
+
+    <div class="card span8">
+      <h2>Monthly case intake</h2>
+      <div class="note" id="trendNote"></div>
+      <div class="legend" id="trendLegend"></div>
+      <div id="trend"></div>
+    </div>
+
+    <div class="card span4">
+      <h2>Cases by service type</h2>
+      <div class="note" id="svcNote"></div>
+      <div id="services"></div>
+    </div>
+
+    <div class="card span6">
+      <h2>Top countries of origin</h2>
+      <div class="note" id="ctryNote"></div>
+      <div id="countries"></div>
+    </div>
+
+    <div class="card span6">
+      <h2>Case outcomes</h2>
+      <div class="note" id="outNote"></div>
+      <div id="outcomes"></div>
+    </div>
+
+    <div class="card span12">
+      <h2>Caseworker capacity</h2>
+      <div class="note" id="tblNote"></div>
+      <div style="overflow-x:auto"><table id="tbl"></table></div>
+    </div>
+  </div>
+
+  <footer>Synthetic sample data (~5,900 cases · ~4,000 clients, 2023–2026); clients are
+  anonymized IDs — no personal information. Built as a design preview of the Power BI
+  deliverable: same layout, measures, and interactions as the report.</footer>
+</div>
+
+<div id="tip"></div>
+
+<script>
+const DATA = {
+ "as_of": "2026-06-30",
+ "years": [
+  2023,
+  2024,
+  2025,
+  2026
+ ],
+ "monthly_new": [
+  {
+   "year": 2023,
+   "month": 1,
+   "total": 112
+  },
+  {
+   "year": 2023,
+   "month": 2,
+   "total": 106
+  },
+  {
+   "year": 2023,
+   "month": 3,
+   "total": 128
+  },
+  {
+   "year": 2023,
+   "month": 4,
+   "total": 123
+  },
+  {
+   "year": 2023,
+   "month": 5,
+   "total": 112
+  },
+  {
+   "year": 2023,
+   "month": 6,
+   "total": 117
+  },
+  {
+   "year": 2023,
+   "month": 7,
+   "total": 100
+  },
+  {
+   "year": 2023,
+   "month": 8,
+   "total": 106
+  },
+  {
+   "year": 2023,
+   "month": 9,
+   "total": 134
+  },
+  {
+   "year": 2023,
+   "month": 10,
+   "total": 128
+  },
+  {
+   "year": 2023,
+   "month": 11,
+   "total": 100
+  },
+  {
+   "year": 2023,
+   "month": 12,
+   "total": 84
+  },
+  {
+   "year": 2024,
+   "month": 1,
+   "total": 132
+  },
+  {
+   "year": 2024,
+   "month": 2,
+   "total": 126
+  },
+  {
+   "year": 2024,
+   "month": 3,
+   "total": 152
+  },
+  {
+   "year": 2024,
+   "month": 4,
+   "total": 145
+  },
+  {
+   "year": 2024,
+   "month": 5,
+   "total": 132
+  },
+  {
+   "year": 2024,
+   "month": 6,
+   "total": 139
+  },
+  {
+   "year": 2024,
+   "month": 7,
+   "total": 119
+  },
+  {
+   "year": 2024,
+   "month": 8,
+   "total": 126
+  },
+  {
+   "year": 2024,
+   "month": 9,
+   "total": 159
+  },
+  {
+   "year": 2024,
+   "month": 10,
+   "total": 152
+  },
+  {
+   "year": 2024,
+   "month": 11,
+   "total": 119
+  },
+  {
+   "year": 2024,
+   "month": 12,
+   "total": 99
+  },
+  {
+   "year": 2025,
+   "month": 1,
+   "total": 153
+  },
+  {
+   "year": 2025,
+   "month": 2,
+   "total": 145
+  },
+  {
+   "year": 2025,
+   "month": 3,
+   "total": 176
+  },
+  {
+   "year": 2025,
+   "month": 4,
+   "total": 168
+  },
+  {
+   "year": 2025,
+   "month": 5,
+   "total": 153
+  },
+  {
+   "year": 2025,
+   "month": 6,
+   "total": 161
+  },
+  {
+   "year": 2025,
+   "month": 7,
+   "total": 138
+  },
+  {
+   "year": 2025,
+   "month": 8,
+   "total": 145
+  },
+  {
+   "year": 2025,
+   "month": 9,
+   "total": 183
+  },
+  {
+   "year": 2025,
+   "month": 10,
+   "total": 176
+  },
+  {
+   "year": 2025,
+   "month": 11,
+   "total": 138
+  },
+  {
+   "year": 2025,
+   "month": 12,
+   "total": 115
+  },
+  {
+   "year": 2026,
+   "month": 1,
+   "total": 168
+  },
+  {
+   "year": 2026,
+   "month": 2,
+   "total": 160
+  },
+  {
+   "year": 2026,
+   "month": 3,
+   "total": 193
+  },
+  {
+   "year": 2026,
+   "month": 4,
+   "total": 185
+  },
+  {
+   "year": 2026,
+   "month": 5,
+   "total": 168
+  },
+  {
+   "year": 2026,
+   "month": 6,
+   "total": 176
+  }
+ ],
+ "by_service": {
+  "2023": {
+   "Citizenship / Naturalization": 270,
+   "Work Authorization": 254,
+   "Adjustment of Status": 227,
+   "DACA Renewal": 175,
+   "Asylum": 167,
+   "TPS": 145,
+   "Family Petition": 112
+  },
+  "2024": {
+   "Citizenship / Naturalization": 307,
+   "Work Authorization": 284,
+   "Adjustment of Status": 253,
+   "Asylum": 208,
+   "DACA Renewal": 206,
+   "Family Petition": 171,
+   "TPS": 171
+  },
+  "2025": {
+   "Citizenship / Naturalization": 388,
+   "Work Authorization": 352,
+   "Adjustment of Status": 288,
+   "TPS": 213,
+   "Asylum": 211,
+   "DACA Renewal": 209,
+   "Family Petition": 190
+  },
+  "2026": {
+   "Citizenship / Naturalization": 210,
+   "Work Authorization": 200,
+   "Adjustment of Status": 173,
+   "Asylum": 139,
+   "TPS": 124,
+   "DACA Renewal": 113,
+   "Family Petition": 91
+  }
+ },
+ "by_country": {
+  "2023": {
+   "Guatemala": 196,
+   "Mexico": 167,
+   "Venezuela": 127,
+   "El Salvador": 124,
+   "Honduras": 123,
+   "Ukraine": 111,
+   "Haiti": 108,
+   "Afghanistan": 77
+  },
+  "2024": {
+   "Mexico": 212,
+   "Guatemala": 193,
+   "Honduras": 166,
+   "Venezuela": 155,
+   "El Salvador": 152,
+   "Ukraine": 131,
+   "Haiti": 117,
+   "Colombia": 99
+  },
+  "2025": {
+   "Guatemala": 256,
+   "Mexico": 231,
+   "Honduras": 209,
+   "Venezuela": 189,
+   "El Salvador": 155,
+   "Haiti": 151,
+   "Ukraine": 116,
+   "Afghanistan": 104
+  },
+  "2026": {
+   "Guatemala": 147,
+   "Honduras": 134,
+   "Mexico": 114,
+   "El Salvador": 100,
+   "Haiti": 92,
+   "Venezuela": 92,
+   "Afghanistan": 66,
+   "Colombia": 54
+  }
+ },
+ "by_office": {
+  "2023": {
+   "Downtown Center": 506,
+   "Northside Office": 361,
+   "Westgate Office": 286,
+   "Mobile Legal Clinic": 197
+  },
+  "2024": {
+   "Downtown Center": 608,
+   "Northside Office": 418,
+   "Westgate Office": 349,
+   "Mobile Legal Clinic": 225
+  },
+  "2025": {
+   "Downtown Center": 700,
+   "Northside Office": 476,
+   "Westgate Office": 389,
+   "Mobile Legal Clinic": 286
+  },
+  "2026": {
+   "Downtown Center": 394,
+   "Northside Office": 273,
+   "Westgate Office": 223,
+   "Mobile Legal Clinic": 160
+  }
+ },
+ "outcomes": {
+  "2023": {
+   "Approved": 327,
+   "Denied": 11,
+   "Withdrawn": 10,
+   "Referred Out": 10
+  },
+  "2024": {
+   "Approved": 966,
+   "Denied": 73,
+   "Withdrawn": 35,
+   "Referred Out": 13
+  },
+  "2025": {
+   "Approved": 1288,
+   "Denied": 122,
+   "Withdrawn": 50,
+   "Referred Out": 29
+  },
+  "2026": {
+   "Approved": 794,
+   "Denied": 63,
+   "Withdrawn": 39,
+   "Referred Out": 24
+  }
+ },
+ "new_ytd": {
+  "2023": [
+   112,
+   218,
+   346,
+   469,
+   581,
+   698,
+   798,
+   904,
+   1038,
+   1166,
+   1266,
+   1350
+  ],
+  "2024": [
+   132,
+   258,
+   410,
+   555,
+   687,
+   826,
+   945,
+   1071,
+   1230,
+   1382,
+   1501,
+   1600
+  ],
+  "2025": [
+   153,
+   298,
+   474,
+   642,
+   795,
+   956,
+   1094,
+   1239,
+   1422,
+   1598,
+   1736,
+   1851
+  ],
+  "2026": [
+   168,
+   328,
+   521,
+   706,
+   874,
+   1050,
+   1050,
+   1050,
+   1050,
+   1050,
+   1050,
+   1050
+  ]
+ },
+ "closed_ytd": {
+  "2023": [
+   0,
+   0,
+   0,
+   2,
+   26,
+   52,
+   81,
+   123,
+   168,
+   225,
+   281,
+   358
+  ],
+  "2024": [
+   80,
+   152,
+   221,
+   293,
+   379,
+   472,
+   564,
+   648,
+   757,
+   860,
+   972,
+   1087
+  ],
+  "2025": [
+   104,
+   221,
+   335,
+   457,
+   577,
+   689,
+   827,
+   972,
+   1092,
+   1228,
+   1360,
+   1489
+  ],
+  "2026": [
+   161,
+   297,
+   457,
+   621,
+   783,
+   920,
+   920,
+   920,
+   920,
+   920,
+   920,
+   920
+  ]
+ },
+ "clients_ytd": {
+  "2023": [
+   78,
+   147,
+   229,
+   323,
+   396,
+   481,
+   552,
+   624,
+   718,
+   810,
+   882,
+   941
+  ],
+  "2024": [
+   130,
+   246,
+   387,
+   518,
+   637,
+   759,
+   859,
+   961,
+   1081,
+   1207,
+   1300,
+   1388
+  ],
+  "2025": [
+   149,
+   291,
+   459,
+   611,
+   750,
+   901,
+   1023,
+   1149,
+   1301,
+   1458,
+   1581,
+   1673
+  ],
+  "2026": [
+   166,
+   324,
+   510,
+   684,
+   838,
+   999,
+   999,
+   999,
+   999,
+   999,
+   999,
+   999
+  ]
+ },
+ "active_ym": {
+  "2023": [
+   112,
+   218,
+   346,
+   467,
+   560,
+   647,
+   723,
+   787,
+   874,
+   948,
+   989,
+   998
+  ],
+  "2024": [
+   1055,
+   1102,
+   1188,
+   1257,
+   1308,
+   1354,
+   1383,
+   1423,
+   1467,
+   1528,
+   1528,
+   1514
+  ],
+  "2025": [
+   1567,
+   1582,
+   1653,
+   1696,
+   1738,
+   1778,
+   1789,
+   1788,
+   1842,
+   1891,
+   1894,
+   1879
+  ],
+  "2026": [
+   1888,
+   1898,
+   1948,
+   1967,
+   1972,
+   2007
+  ]
+ },
+ "approval": {
+  "2023": 0.9675,
+  "2024": 0.9297,
+  "2025": 0.9135,
+  "2026": 0.9265
+ },
+ "median_days": {
+  "2023": 161,
+  "2024": 230,
+  "2025": 268,
+  "2026": 285
+ },
+ "staff": {
+  "2023": [
+   {
+    "name": "Maria Delgado",
+    "role": "Staff Attorney",
+    "active": 139,
+    "opened": 140,
+    "closed": 1,
+    "approval": 1.0,
+    "median_days": 294
+   },
+   {
+    "name": "Peter Kowalski",
+    "role": "Staff Attorney",
+    "active": 134,
+    "opened": 136,
+    "closed": 2,
+    "approval": 0.5,
+    "median_days": 296
+   },
+   {
+    "name": "Ana Reyes",
+    "role": "Staff Attorney",
+    "active": 116,
+    "opened": 116,
+    "closed": 0,
+    "approval": null,
+    "median_days": null
+   },
+   {
+    "name": "James Okonkwo",
+    "role": "Staff Attorney",
+    "active": 114,
+    "opened": 114,
+    "closed": 0,
+    "approval": null,
+    "median_days": null
+   },
+   {
+    "name": "Grace Mbeki",
+    "role": "DOJ-Accredited Rep",
+    "active": 68,
+    "opened": 121,
+    "closed": 53,
+    "approval": 0.9804,
+    "median_days": 177
+   },
+   {
+    "name": "Lucia Fernandez",
+    "role": "DOJ-Accredited Rep",
+    "active": 66,
+    "opened": 108,
+    "closed": 42,
+    "approval": 1.0,
+    "median_days": 167
+   },
+   {
+    "name": "Hana Ahmadi",
+    "role": "DOJ-Accredited Rep",
+    "active": 66,
+    "opened": 110,
+    "closed": 44,
+    "approval": 0.975,
+    "median_days": 146
+   },
+   {
+    "name": "Olena Shevchenko",
+    "role": "DOJ-Accredited Rep",
+    "active": 63,
+    "opened": 114,
+    "closed": 51,
+    "approval": 0.9375,
+    "median_days": 161
+   },
+   {
+    "name": "Rosa Martinez",
+    "role": "Paralegal",
+    "active": 59,
+    "opened": 96,
+    "closed": 37,
+    "approval": 0.9412,
+    "median_days": 160
+   },
+   {
+    "name": "Kevin Tran",
+    "role": "Paralegal",
+    "active": 57,
+    "opened": 98,
+    "closed": 41,
+    "approval": 0.975,
+    "median_days": 168
+   },
+   {
+    "name": "Samuel Toussaint",
+    "role": "DOJ-Accredited Rep",
+    "active": 56,
+    "opened": 95,
+    "closed": 39,
+    "approval": 0.973,
+    "median_days": 146
+   },
+   {
+    "name": "Daniel Vargas",
+    "role": "DOJ-Accredited Rep",
+    "active": 54,
+    "opened": 102,
+    "closed": 48,
+    "approval": 0.9773,
+    "median_days": 157
+   }
+  ],
+  "2024": [
+   {
+    "name": "Peter Kowalski",
+    "role": "Staff Attorney",
+    "active": 262,
+    "opened": 170,
+    "closed": 42,
+    "approval": 0.9118,
+    "median_days": 448
+   },
+   {
+    "name": "Maria Delgado",
+    "role": "Staff Attorney",
+    "active": 238,
+    "opened": 157,
+    "closed": 58,
+    "approval": 0.8491,
+    "median_days": 498
+   },
+   {
+    "name": "Ana Reyes",
+    "role": "Staff Attorney",
+    "active": 231,
+    "opened": 167,
+    "closed": 52,
+    "approval": 0.8444,
+    "median_days": 466
+   },
+   {
+    "name": "James Okonkwo",
+    "role": "Staff Attorney",
+    "active": 206,
+    "opened": 138,
+    "closed": 46,
+    "approval": 0.913,
+    "median_days": 452
+   },
+   {
+    "name": "Rosa Martinez",
+    "role": "Paralegal",
+    "active": 81,
+    "opened": 140,
+    "closed": 118,
+    "approval": 0.9483,
+    "median_days": 180
+   },
+   {
+    "name": "Lucia Fernandez",
+    "role": "DOJ-Accredited Rep",
+    "active": 78,
+    "opened": 138,
+    "closed": 126,
+    "approval": 0.9412,
+    "median_days": 207
+   },
+   {
+    "name": "Daniel Vargas",
+    "role": "DOJ-Accredited Rep",
+    "active": 76,
+    "opened": 128,
+    "closed": 106,
+    "approval": 0.9806,
+    "median_days": 212
+   },
+   {
+    "name": "Samuel Toussaint",
+    "role": "DOJ-Accredited Rep",
+    "active": 72,
+    "opened": 117,
+    "closed": 101,
+    "approval": 0.9485,
+    "median_days": 206
+   },
+   {
+    "name": "Hana Ahmadi",
+    "role": "DOJ-Accredited Rep",
+    "active": 72,
+    "opened": 114,
+    "closed": 108,
+    "approval": 0.934,
+    "median_days": 195
+   },
+   {
+    "name": "Kevin Tran",
+    "role": "Paralegal",
+    "active": 70,
+    "opened": 112,
+    "closed": 99,
+    "approval": 0.949,
+    "median_days": 197
+   },
+   {
+    "name": "Olena Shevchenko",
+    "role": "DOJ-Accredited Rep",
+    "active": 61,
+    "opened": 111,
+    "closed": 113,
+    "approval": 0.9159,
+    "median_days": 219
+   },
+   {
+    "name": "Grace Mbeki",
+    "role": "DOJ-Accredited Rep",
+    "active": 58,
+    "opened": 108,
+    "closed": 118,
+    "approval": 0.913,
+    "median_days": 194
+   }
+  ],
+  "2025": [
+   {
+    "name": "Peter Kowalski",
+    "role": "Staff Attorney",
+    "active": 303,
+    "opened": 170,
+    "closed": 129,
+    "approval": 0.8393,
+    "median_days": 571
+   },
+   {
+    "name": "Maria Delgado",
+    "role": "Staff Attorney",
+    "active": 299,
+    "opened": 179,
+    "closed": 118,
+    "approval": 0.8519,
+    "median_days": 572
+   },
+   {
+    "name": "Ana Reyes",
+    "role": "Staff Attorney",
+    "active": 288,
+    "opened": 170,
+    "closed": 113,
+    "approval": 0.8286,
+    "median_days": 551
+   },
+   {
+    "name": "James Okonkwo",
+    "role": "Staff Attorney",
+    "active": 259,
+    "opened": 170,
+    "closed": 117,
+    "approval": 0.8704,
+    "median_days": 530
+   },
+   {
+    "name": "Hana Ahmadi",
+    "role": "DOJ-Accredited Rep",
+    "active": 101,
+    "opened": 156,
+    "closed": 127,
+    "approval": 0.9444,
+    "median_days": 197
+   },
+   {
+    "name": "Grace Mbeki",
+    "role": "DOJ-Accredited Rep",
+    "active": 97,
+    "opened": 159,
+    "closed": 120,
+    "approval": 0.9474,
+    "median_days": 187
+   },
+   {
+    "name": "Lucia Fernandez",
+    "role": "DOJ-Accredited Rep",
+    "active": 94,
+    "opened": 146,
+    "closed": 130,
+    "approval": 0.9685,
+    "median_days": 203
+   },
+   {
+    "name": "Olena Shevchenko",
+    "role": "DOJ-Accredited Rep",
+    "active": 89,
+    "opened": 143,
+    "closed": 115,
+    "approval": 0.9358,
+    "median_days": 203
+   },
+   {
+    "name": "Rosa Martinez",
+    "role": "Paralegal",
+    "active": 87,
+    "opened": 135,
+    "closed": 129,
+    "approval": 0.9291,
+    "median_days": 201
+   },
+   {
+    "name": "Samuel Toussaint",
+    "role": "DOJ-Accredited Rep",
+    "active": 84,
+    "opened": 141,
+    "closed": 129,
+    "approval": 0.9426,
+    "median_days": 203
+   },
+   {
+    "name": "Daniel Vargas",
+    "role": "DOJ-Accredited Rep",
+    "active": 84,
+    "opened": 128,
+    "closed": 120,
+    "approval": 0.9138,
+    "median_days": 194
+   },
+   {
+    "name": "Kevin Tran",
+    "role": "Paralegal",
+    "active": 82,
+    "opened": 154,
+    "closed": 142,
+    "approval": 0.9559,
+    "median_days": 192
+   }
+  ],
+  "2026": [
+   {
+    "name": "Peter Kowalski",
+    "role": "Staff Attorney",
+    "active": 325,
+    "opened": 101,
+    "closed": 79,
+    "approval": 0.8209,
+    "median_days": 608
+   },
+   {
+    "name": "Maria Delgado",
+    "role": "Staff Attorney",
+    "active": 310,
+    "opened": 92,
+    "closed": 81,
+    "approval": 0.8714,
+    "median_days": 609
+   },
+   {
+    "name": "Ana Reyes",
+    "role": "Staff Attorney",
+    "active": 309,
+    "opened": 103,
+    "closed": 82,
+    "approval": 0.8571,
+    "median_days": 582
+   },
+   {
+    "name": "James Okonkwo",
+    "role": "Staff Attorney",
+    "active": 300,
+    "opened": 107,
+    "closed": 66,
+    "approval": 0.8571,
+    "median_days": 548
+   },
+   {
+    "name": "Samuel Toussaint",
+    "role": "DOJ-Accredited Rep",
+    "active": 104,
+    "opened": 92,
+    "closed": 72,
+    "approval": 0.9437,
+    "median_days": 235
+   },
+   {
+    "name": "Olena Shevchenko",
+    "role": "DOJ-Accredited Rep",
+    "active": 103,
+    "opened": 87,
+    "closed": 73,
+    "approval": 0.9859,
+    "median_days": 225
+   },
+   {
+    "name": "Lucia Fernandez",
+    "role": "DOJ-Accredited Rep",
+    "active": 100,
+    "opened": 79,
+    "closed": 73,
+    "approval": 0.9718,
+    "median_days": 207
+   },
+   {
+    "name": "Grace Mbeki",
+    "role": "DOJ-Accredited Rep",
+    "active": 98,
+    "opened": 83,
+    "closed": 82,
+    "approval": 0.9615,
+    "median_days": 181
+   },
+   {
+    "name": "Daniel Vargas",
+    "role": "DOJ-Accredited Rep",
+    "active": 94,
+    "opened": 86,
+    "closed": 76,
+    "approval": 0.9589,
+    "median_days": 208
+   },
+   {
+    "name": "Hana Ahmadi",
+    "role": "DOJ-Accredited Rep",
+    "active": 89,
+    "opened": 77,
+    "closed": 89,
+    "approval": 0.9419,
+    "median_days": 225
+   },
+   {
+    "name": "Kevin Tran",
+    "role": "Paralegal",
+    "active": 85,
+    "opened": 72,
+    "closed": 69,
+    "approval": 0.9701,
+    "median_days": 226
+   },
+   {
+    "name": "Rosa Martinez",
+    "role": "Paralegal",
+    "active": 80,
+    "opened": 71,
+    "closed": 78,
+    "approval": 0.9481,
+    "median_days": 200
+   }
+  ]
+ }
+};
+
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+let year = 2026;
+
+const fmtN = v => Math.round(v).toLocaleString("en-US");
+const pct = v => (v >= 0 ? "+" : "") + (v*100).toFixed(1) + "%";
+
+function monthlyNew(y) {
+  const arr = Array(12).fill(null);
+  for (const m of DATA.monthly_new) if (m.year === y) arr[m.month-1] = m.total;
+  return arr;
+}
+function lastMonth(y) { const a = monthlyNew(y); let L = 0; a.forEach((v,i)=>{ if (v!=null) L=i+1; }); return L; }
+
+const tip = document.getElementById("tip");
+function showTip(html, x, y2) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(x + 14, innerWidth - r.width - 10) + "px";
+  tip.style.top = Math.max(8, y2 - r.height - 12) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+
+/* ---------- KPI tiles ---------- */
+function renderKPIs() {
+  const y = String(year), py = String(year - 1);
+  const L = lastMonth(year);
+  const idx = L - 1;
+  const val = (obj, yy) => obj[yy] ? obj[yy][Math.min(idx, obj[yy].length - 1)] : null;
+
+  const newC = val(DATA.new_ytd, y), newPY = val(DATA.new_ytd, py);
+  const closed = val(DATA.closed_ytd, y), closedPY = val(DATA.closed_ytd, py);
+  const active = val(DATA.active_ym, y), activePY = val(DATA.active_ym, py);
+  const appr = DATA.approval[y], apprPY = DATA.approval[py];
+  const med = DATA.median_days[y];
+  const periodNote = L < 12 ? `Jan–${MONTHS[L-1]}` : "full year";
+
+  const delta = (v, vsTxt, goodUp = true) => v == null ? `<span class="muted">no prior year</span>` :
+    `<span class="${(v >= 0) === goodUp ? "up" : "down"}">${v >= 0 ? "▲" : "▼"} ${pct(v)}</span> ${vsTxt}`;
+
+  document.getElementById("kpis").innerHTML = [
+    { l: `New cases (${periodNote})`, v: fmtN(newC),
+      d: newPY ? delta((newC-newPY)/newPY, `vs same period ${year-1}`) : `<span class="muted">first tracked year</span>` },
+    { l: `Cases closed (${periodNote})`, v: fmtN(closed),
+      d: closedPY ? delta((closed-closedPY)/closedPY, `vs same period ${year-1}`) : `<span class="muted">first tracked year</span>` },
+    { l: "Active caseload", v: fmtN(active),
+      d: activePY != null ? `${fmtN(active-activePY) >= 0 ? "" : ""}${active-activePY >= 0 ? "+" : ""}${fmtN(active-activePY)} vs end of ${MONTHS[idx]} ${year-1}` : `<span class="muted">first tracked year</span>` },
+    { l: "Approval rate", v: appr != null ? (appr*100).toFixed(0) + "%" : "—",
+      d: `of cases decided in ${year}` },
+    { l: "Median days to completion", v: med != null ? fmtN(med) : "—",
+      d: `cases closed in ${year}` },
+  ].map(t => `<div class="card tile"><div class="lbl">${t.l}</div>
+      <div class="val">${t.v}</div><div class="delta">${t.d}</div></div>`).join("");
+}
+
+/* ---------- line chart: monthly intake, current vs prior year ---------- */
+function renderTrend() {
+  const W = 720, H = 300, P = { t: 14, r: 16, b: 28, l: 46 };
+  const cur = monthlyNew(year), prev = year > DATA.years[0] ? monthlyNew(year-1) : null;
+  const max = Math.max(...[...cur, ...(prev||[0])].map(v => v||0)) * 1.15;
+  const x = i => P.l + i * (W - P.l - P.r) / 11;
+  const yv = v => H - P.b - (v / max) * (H - P.t - P.b);
+
+  const ticks = niceTicks(max, 4);
+  let g = ticks.map(t => `<line x1="${P.l}" x2="${W-P.r}" y1="${yv(t)}" y2="${yv(t)}"
+      stroke="var(--grid)" stroke-width="1"/>
+      <text class="tick" x="${P.l-8}" y="${yv(t)+4}" text-anchor="end">${fmtN(t)}</text>`).join("");
+  g += `<line x1="${P.l}" x2="${W-P.r}" y1="${yv(0)}" y2="${yv(0)}" stroke="var(--baseline)"/>`;
+  g += MONTHS.map((m,i) => `<text class="tick" x="${x(i)}" y="${H-8}" text-anchor="middle">${m}</text>`).join("");
+
+  const path = (arr, color) => {
+    const pts = arr.map((v,i) => v == null ? null : [x(i), yv(v)]).filter(Boolean);
+    const d = pts.map((p,i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    const end = pts[pts.length-1];
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2"
+        stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${end[0]}" cy="${end[1]}" r="4.5" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`;
+  };
+  let series = "";
+  if (prev) series += path(prev, "var(--s2)");
+  series += path(cur, "var(--s1)");
+
+  document.getElementById("trend").innerHTML =
+    `<svg id="trendSvg" viewBox="0 0 ${W} ${H}" role="img"
+       aria-label="Monthly case intake, ${year}${prev ? " versus " + (year-1) : ""}">
+     ${g}${series}
+     <line id="xhair" y1="${P.t}" y2="${H-P.b}" stroke="var(--baseline)" stroke-width="1" opacity="0"/>
+     <rect x="${P.l}" y="${P.t}" width="${W-P.l-P.r}" height="${H-P.t-P.b}" fill="transparent" id="trendHit"/>
+     </svg>`;
+
+  document.getElementById("trendLegend").innerHTML = prev
+    ? `<span class="key"><span class="swatch" style="background:var(--s1)"></span>${year}</span>
+       <span class="key"><span class="swatch" style="background:var(--s2)"></span>${year-1}</span>`
+    : "";
+  document.getElementById("trendNote").textContent = prev
+    ? `New cases opened, ${year} against the same months in ${year-1}` : `New cases opened, ${year} — first tracked year`;
+
+  const svg = document.getElementById("trendSvg");
+  const hit = document.getElementById("trendHit");
+  const xh = document.getElementById("xhair");
+  hit.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect();
+    const sx = (e.clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(11, Math.round((sx - P.l) / ((W-P.l-P.r)/11))));
+    xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("opacity", "1");
+    let rows = "";
+    if (cur[i] != null) rows += `<div class="r"><span class="dot" style="background:var(--s1)"></span>${year}: ${fmtN(cur[i])} cases</div>`;
+    if (prev && prev[i] != null) rows += `<div class="r"><span class="dot" style="background:var(--s2)"></span>${year-1}: ${fmtN(prev[i])} cases</div>`;
+    showTip(`<div class="t">${MONTHS[i]}</div>${rows || '<div class="r">no data</div>'}`, e.clientX, e.clientY);
+  });
+  hit.addEventListener("mouseleave", () => { xh.setAttribute("opacity", "0"); hideTip(); });
+}
+
+function niceTicks(max, n) {
+  const raw = max / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1,2,2.5,5,10].map(s => s*mag).find(s => s >= raw);
+  const out = []; for (let t = step; t <= max; t += step) out.push(t); return out;
+}
+
+/* ---------- horizontal bar panels ---------- */
+function renderBars(elId, entries, total, noteId, noteTxt, labelWidth) {
+  const rows = Object.entries(entries);
+  const W = 520, rowH = 40, P = { l: labelWidth, r: 64, t: 4 };
+  const H = P.t + rows.length * rowH + 6;
+  const max = Math.max(...rows.map(([,v]) => v));
+  const bw = v => (v / max) * (W - P.l - P.r);
+
+  const bar = (yTop, w) => {
+    const h = 22, r = Math.min(4, w);
+    return `M ${P.l} ${yTop} h ${w-r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h-2*r}
+            a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(w-r)} Z`;
+  };
+  const svg = rows.map(([name, v], i) => {
+    const yT = P.t + i*rowH + (rowH-22)/2;
+    return `<text class="catlbl" x="${P.l-10}" y="${yT+15.5}" text-anchor="end">${name}</text>
+      <path d="${bar(yT, Math.max(bw(v),2))}" fill="var(--s1)" class="hbar"
+        data-name="${name}" data-v="${v}" data-share="${(v/total*100).toFixed(1)}"/>
+      <text class="barlbl" x="${P.l + bw(v) + 8}" y="${yT+15.5}">${fmtN(v)}</text>`;
+  }).join("");
+  document.getElementById(elId).innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${noteTxt}">
+       <line x1="${P.l}" x2="${P.l}" y1="${P.t}" y2="${H-4}" stroke="var(--baseline)"/>${svg}</svg>`;
+  document.getElementById(noteId).textContent = noteTxt;
+
+  document.getElementById(elId).querySelectorAll(".hbar").forEach(p => {
+    p.addEventListener("mousemove", e => showTip(
+      `<div class="t">${p.dataset.name}</div>
+       <div class="r"><span class="dot" style="background:var(--s1)"></span>${fmtN(+p.dataset.v)} cases · ${p.dataset.share}%</div>`,
+      e.clientX, e.clientY));
+    p.addEventListener("mouseleave", hideTip);
+  });
+}
+
+/* ---------- caseworker table ---------- */
+function renderTable() {
+  const rows = DATA.staff[String(year)];
+  document.getElementById("tblNote").textContent =
+    `Active caseload at ${year === 2026 ? "June 30" : "year end"}, activity during ${year}`;
+  document.getElementById("tbl").innerHTML =
+    `<thead><tr><th>Caseworker</th><th>Role</th><th class="num">Active cases</th>
+       <th class="num">Opened</th><th class="num">Closed</th>
+       <th class="num">Approval rate</th><th class="num">Median days</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${r.name}</td>
+      <td><span class="typechip">${r.role}</span></td>
+      <td class="num"><strong>${fmtN(r.active)}</strong></td>
+      <td class="num">${fmtN(r.opened)}</td><td class="num">${fmtN(r.closed)}</td>
+      <td class="num">${r.approval != null ? (r.approval*100).toFixed(0) + "%" : "—"}</td>
+      <td class="num">${r.median_days != null ? fmtN(r.median_days) : "—"}</td></tr>`).join("") +
+    `</tbody>`;
+}
+
+/* ---------- slicer + render-all ---------- */
+function renderAll() {
+  const y = String(year);
+  const totalNew = Object.values(DATA.by_service[y]).reduce((s,v)=>s+v, 0);
+  const totalOut = Object.values(DATA.outcomes[y]).reduce((s,v)=>s+v, 0);
+  renderKPIs();
+  renderTrend();
+  renderBars("services", DATA.by_service[y], totalNew, "svcNote", `New cases opened in ${year}`, 178);
+  renderBars("countries", DATA.by_country[y], totalNew, "ctryNote", `New cases opened in ${year}, top 8`, 110);
+  renderBars("outcomes", DATA.outcomes[y], totalOut, "outNote", `Cases closed in ${year}`, 110);
+  renderTable();
+  document.querySelectorAll("#slicer button").forEach(b =>
+    b.setAttribute("aria-pressed", String(+b.dataset.y === year)));
+}
+document.getElementById("slicer").innerHTML = DATA.years.map(y =>
+  `<button data-y="${y}" aria-pressed="false">${y}</button>`).join("");
+document.getElementById("slicer").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  year = +b.dataset.y; renderAll();
+});
+renderAll();
+</script>
+
+</body>
+</html>
